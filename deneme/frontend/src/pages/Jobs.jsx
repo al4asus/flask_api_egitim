@@ -24,7 +24,6 @@ function Jobs() {
     { value: 'whois_lookup', label: 'Whois Lookup' },
     { value: 'http_headers', label: 'HTTP Headers' },
     { value: 'os_detection', label: 'OS Detection' },
-    { value: 'command', label: 'Execute Command' },
   ];
 
   const getPlaceholder = () => {
@@ -40,8 +39,6 @@ function Jobs() {
         return 'example.com';
       case 'os_detection':
         return 'scanme.nmap.org';
-      case 'command':
-        return 'ls -la';
       default:
         return 'Enter target';
     }
@@ -52,7 +49,6 @@ function Jobs() {
     const urlRegex = /^https?:\/\/[\w\-]+(\.[\w\-]+)+[/#?]?.*$/i;
     const ipRegex = /^(25[0-5]|2[0-4]\d|[01]?\d\d?)\.((25[0-5]|2[0-4]\d|[01]?\d\d?)\.){2}(25[0-5]|2[0-4]\d|[01]?\d\d?)$/;
     const domainRegex = /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    const commandRegex = /^.{2,}$/;
 
     switch (jobType) {
       case 'katana':
@@ -64,8 +60,6 @@ function Jobs() {
       case 'port_scan':
       case 'whois_lookup':
         return domainRegex.test(target) || urlRegex.test(target);
-      case 'command':
-        return commandRegex.test(target);
       default:
         return false;
     }
@@ -93,8 +87,7 @@ function Jobs() {
       job_type: jobType,
       ...(jobType === 'katana' || jobType === 'http_headers' ? { url: target } : {}),
       ...(jobType === 'ping' || jobType === 'port_scan' || jobType === 'os_detection' ? { target: normalized } : {}),
-      ...(jobType === 'whois_lookup' ? { domain: normalized } : {}),
-      ...(jobType === 'command' ? { command: target } : {})
+      ...(jobType === 'whois_lookup' ? { domain: normalized } : {})
     };
 
     try {
@@ -199,7 +192,7 @@ function Jobs() {
 
         <TextField
           fullWidth
-          label="Target (URL, domain, IP or command)"
+          label="Target (URL, domain or IP)"
           value={target}
           onChange={(e) => setTarget(e.target.value)}
           placeholder={getPlaceholder()}

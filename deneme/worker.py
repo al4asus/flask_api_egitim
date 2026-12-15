@@ -9,6 +9,8 @@ import whois
 import socket
 import requests
 
+from validation import validate_job
+
 logging.basicConfig(level=logging.INFO)
 
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "rabbitmq")
@@ -41,22 +43,6 @@ def save_result_to_db(job_type, result, job_id):
         logging.error(f"Sonuç kaydedilemedi: {e}")
 
 
-def execute_command_job(job):
-    command = job.get("command")
-    job_id = job.get("job_id")
-    if not command or not job_id:
-        logging.warning("Eksik command veya job_id.")
-        return
-    try:
-        logging.info(f"Running command: {command}")
-        result = subprocess.run(command, shell=True, check=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        output = result.stdout.decode()
-        save_result_to_db("command", output, job_id)
-    except subprocess.CalledProcessError as e:
-        save_result_to_db("command", f"Error: {e.stderr.decode()}", job_id)
-
-
 def execute_katana_job(job):
     url = job.get("url")
     job_id = job.get("job_id")
@@ -85,7 +71,7 @@ def execute_ping_job(job):
         return
     try:
         logging.info(f"Pinging: {target}")
-        result = subprocess.run(f"ping -c 4 {target}", shell=True, check=True,
+        result = subprocess.run(["ping", "-c", "4", target], check=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         save_result_to_db("ping", result.stdout.decode(), job_id)
     except subprocess.CalledProcessError as e:
@@ -134,8 +120,7 @@ def execute_os_detection_job(job):
     try:
         logging.info(f"Running OS detection: {target}")
         result = subprocess.run(
-            f"nmap -O {target}",
-            shell=True,
+            ["nmap", "-O", target],
             check=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -162,13 +147,20 @@ def execute_http_headers_job(job):
 
 
 def callback(ch, method, properties, body):
-    job = json.loads(body)
-    job_type = job.get("job_type")
+    # Kuyruktan gelen mesaja güvenme: API'deki doğrulamayı burada tekrarla.
+    try:
+        raw = json.loads(body)
+        job = validate_job(raw)
+    except ValueError as e:
+        logging.warning(f"Rejected job: {e}")
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+    job["job_id"] = raw.get("job_id")
+    job_type = job["job_type"]
 
     logging.info(f"New job received: {job_type}")
 
     job_func_map = {
-        "command": execute_command_job,
         "katana": execute_katana_job,
         "ping": execute_ping_job,
         "port_scan": execute_port_scan_job,
@@ -187,27 +179,31 @@ def callback(ch, method, properties, body):
     ch.basic_ack(delivery_tag=method.delivery_tag)
 
 
-while True:
-    try:
-        credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASS)
-        connection = pika.BlockingConnection(pika.ConnectionParameters(
-            host=RABBITMQ_HOST, credentials=credentials))
-        channel = connection.channel()
-        channel.queue_declare(queue="job_queue", durable=True)
-        channel.basic_qos(prefetch_count=1)
-        channel.basic_consume(queue="job_queue", on_message_callback=callback)
-
-        logging.info("Worker is ready for jobs...")
-        channel.start_consuming()
-    except pika.exceptions.AMQPConnectionError as e:
-        logging.warning(f"RabbitMQ not ready. Retrying in 5s: {e}")
-        time.sleep(5)
-    except KeyboardInterrupt:
-        logging.info("Worker shutting down.")
+def main():
+    while True:
         try:
-            channel.stop_consuming()
-            connection.close()
-        except:
-            pass
-        break
+            credentials = pika.PlainCredentials(RABBITMQ_USER, RABBITMQ_PASS)
+            connection = pika.BlockingConnection(pika.ConnectionParameters(
+                host=RABBITMQ_HOST, credentials=credentials))
+            channel = connection.channel()
+            channel.queue_declare(queue="job_queue", durable=True)
+            channel.basic_qos(prefetch_count=1)
+            channel.basic_consume(queue="job_queue", on_message_callback=callback)
 
+            logging.info("Worker is ready for jobs...")
+            channel.start_consuming()
+        except pika.exceptions.AMQPConnectionError as e:
+            logging.warning(f"RabbitMQ not ready. Retrying in 5s: {e}")
+            time.sleep(5)
+        except KeyboardInterrupt:
+            logging.info("Worker shutting down.")
+            try:
+                channel.stop_consuming()
+                connection.close()
+            except:
+                pass
+            break
+
+
+if __name__ == "__main__":
+    main()

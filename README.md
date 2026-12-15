@@ -15,7 +15,6 @@ This project is a web scraping and job queue system that allows users to perform
 - **OS detection** using nmap
 - **Katana URL scraping** to extract links from a given URL
 - **HTTP header fetching** for the given URL
-- **Command execution** for running custom commands on the server
 
 It leverages **Flask API** to handle requests and **RabbitMQ** for managing asynchronous jobs. The results are stored in a **PostgreSQL** database and can be retrieved via a **REST API**. The system is containerized using **Docker** for easy deployment and scalability.
 
@@ -158,8 +157,6 @@ Submit a job by sending the job type and necessary parameters as JSON.
 
 - http_headers
 
-- command
-
 **Example JSON:**
 ```
 {
@@ -180,6 +177,17 @@ Returns the result of a specific job using its ID.
 GET /results
 ```
 
+## Security
+
+An early version built `ping` and `nmap` commands by joining user input into a shell string, so a target such as `8.8.8.8; id` ran a second command on the worker (command injection). It also had a `command` job that ran anything. This is how it was fixed:
+
+- Commands run as argument lists, never through a shell.
+- The `command` job was removed. Only the six listed job types are accepted.
+- Targets, URLs and ports are validated in the API and again in the worker.
+- Tests cover these cases: `cd deneme && python -m pytest`
+
+**Known limits:** this is a learning project for local use. The API has no authentication, the default passwords are for development only, and jobs can reach private network addresses. Do not expose it to the internet, and only scan systems you have permission to test.
+
 ### Frontend Integration
 Once the backend is running, the results will be automatically fetched and displayed on the React frontend. You can:
 
@@ -196,7 +204,7 @@ Once the backend is running, the results will be automatically fetched and displ
 ### Example Flow
 1. The user opens the React frontend at `http://localhost:5173`.
 2. The user selects a job type (e.g., `ping`, `port_scan`, `katana`, etc.) from the UI.
-3. The user enters the required input (such as a domain, IP address, or command).
+3. The user enters the required input (such as a domain, IP address, or URL).
 4. The frontend sends a POST request to the `/jobs/run` endpoint with the job data.
 5. The backend receives the job, sends it to RabbitMQ.
 6. The worker service picks up the job, processes it (e.g., runs `nmap`, `ping`, etc.).

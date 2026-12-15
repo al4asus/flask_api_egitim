@@ -21,7 +21,7 @@ function Dashboard() {
             Using this panel, you can perform various cybersecurity analyses such as
             <strong> ping testing</strong>, <strong>port scanning</strong>,
             <strong> HTTP header inspection</strong>, <strong>whois lookup</strong>,
-            <strong> OS detection</strong>, and <strong>custom command execution</strong>.
+            and <strong>OS detection</strong>.
           </Typography>
 
           <Typography variant="body2" sx={{ fontStyle: 'italic', color: 'text.disabled' }}>

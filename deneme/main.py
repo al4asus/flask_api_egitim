@@ -7,6 +7,8 @@ from psycopg2.extras import RealDictCursor
 import os
 import uuid
 
+from validation import validate_job
+
 logging.basicConfig(level=logging.INFO)
 app = Flask(__name__)
 
@@ -17,7 +19,10 @@ DB_PASS = os.environ.get("POSTGRES_PASSWORD", "password")
 
 @app.route('/jobs/run', methods=['POST'])
 def run_job():
-    job_data = request.get_json()
+    try:
+        job_data = validate_job(request.get_json(silent=True))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
 
     job_id = str(uuid.uuid4())
     job_data["job_id"] = job_id
